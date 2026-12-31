@@ -70,7 +70,14 @@ def download_runtime(path):
                  path, CHECKSUMS[path.name])
 
 
-def ensure_runtime(game):
+def check_client(report, steam_build):
+    supported = re.findall(r"verified client build [0-9a-f]+ \(steam build (\d+)\)", report, re.I)
+    if str(steam_build) not in supported:
+        raise RuntimeError(f"Kiln does not list this Steam client build ({steam_build}). "
+                           f"Reported builds: {', '.join(supported) or 'unknown'}")
+
+
+def ensure_runtime(game, *, steam_build=None):
     if (game / "kiln/.install.changing").exists():
         raise RuntimeError("Repair the interrupted Kiln installation first.")
     proxy = game / "dinput8.dll"
@@ -87,7 +94,11 @@ def ensure_runtime(game):
         for path in (bundle, tool):
             download_runtime(path)
         tool.chmod(0o700)
-        subprocess.run([str(tool), "bundle", "verify", str(bundle)], check=True)
+        verification = subprocess.run([str(tool), "bundle", "verify", str(bundle)], check=True,
+                                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        print(verification.stdout)
+        if steam_build is not None:
+            check_client(verification.stdout, steam_build)
         subprocess.run([str(tool), "bundle", "install", str(bundle), "--dir", str(game), "--real"], check=True)
         if not proxy.is_file() or not core.is_file():
             raise RuntimeError("Kiln install incomplete")

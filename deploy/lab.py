@@ -47,7 +47,7 @@ def stage(source):
     record = dict(build=build[1], exe=hashlib.sha256(exe.read_bytes()).hexdigest(), kiln=ultra.KILN)
     (LAB/'client.json').write_text(json.dumps(record, indent=2), encoding='utf-8')
     ultra.HOME = LAB
-    ultra.ensure_runtime(client)
+    ultra.ensure_runtime(client, steam_build=record["build"])
     print('Staged', record)
 
 
