@@ -57,6 +57,7 @@ jobs:
           name: press-art
           path: src/Ultra
       - run: python -m unittest discover -s tests -v
+      - run: dotnet run --project tests/Proof -c Release
       - run: python deploy/phase1.py ${{ github.run_number }}0
       - uses: actions/upload-artifact@v4
         with:

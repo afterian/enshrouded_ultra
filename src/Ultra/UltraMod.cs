@@ -16,8 +16,14 @@ public sealed class UltraMod : Mod
     [Subscribe]
     private void Joined(PlayerJoinedEvent e)
     {
-        if (!Lifecycle.IsServerRunning || !Saves.Available || !WorldData.Loaded)
+        if (!Lifecycle.IsServerRunning || !Saves.Available)
             return;
+
+        if (WorldData.Loaded == DataMatch.Older)
+        {
+            Log.Warn("Ultra proof suspended. World is newer than the saved mod data.");
+            return;
+        }
 
         var state = WorldData.Get<Settlement>("settlement");
         if (state.Schema != Settlement.CurrentSchema)
@@ -30,23 +36,6 @@ public sealed class UltraMod : Mod
         foreach (var module in modules)
             module.Joined(state, settings);
         if (settings.LogProof)
-            Log.Info($"Ultra proof schema={state.Schema} joins={state.Forestry.Joins} token={state.Forestry.Token}");
+            Log.Info($"Ultra proof data={WorldData.Loaded} schema={state.Schema} joins={state.Forestry.Joins} token={state.Forestry.Token}");
     }
-}
-
-public sealed class Settings
-{
-    public bool LogProof { get; set; } = true;
-}
-
-public sealed class Settlement
-{
-    public const int CurrentSchema = 1;
-    public int Schema { get; set; } = CurrentSchema;
-    public ForestryState Forestry { get; set; } = new();
-}
-
-internal interface IModule
-{
-    void Joined(Settlement settlement, Settings settings);
 }

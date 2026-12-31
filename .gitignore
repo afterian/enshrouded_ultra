@@ -15,3 +15,5 @@ __pycache__/
 /src/Ultra/icons/
 /art/UltraExportSeed.blend
 /.lab/
+/tests/Proof/bin/
+/tests/Proof/obj/
