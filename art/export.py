@@ -103,7 +103,7 @@ def export(filename):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.editmode_toggle()
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.mesh.smart_project(island_margin=.016)
+    bpy.ops.uv.smart_project(island_margin=.016)
     bpy.ops.object.editmode_toggle()
     bpy.ops.export_scene.gltf(filepath=str(out/'assets/src'/filename), export_format='GLB',
                               export_yup=True, export_texcoords=True, export_normals=True,
