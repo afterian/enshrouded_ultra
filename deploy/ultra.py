@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -55,6 +56,20 @@ def download(url, path, expected, size=None):
         raise ValueError("Download failed size or SHA-256 check")
 
 
+def download_runtime(path):
+    """Use the same publisher and pinned digest on either download host."""
+    try:
+        download(RUNTIME + path.name, path, CHECKSUMS[path.name])
+    except HTTPError as err:
+        if err.code not in (403, 404, 429, 500, 502, 503, 504) or path.exists():
+            raise
+        platform = "windows-x86_64.exe" if WINDOWS else "linux-x86_64"
+        asset = BUNDLE if path.name == BUNDLE else f"kilnctl-{KILN}-{platform}"
+        log(f"Runtime host returned HTTP {err.code}. Trying Kiln-Team release {asset}.")
+        download(f"https://github.com/Kiln-Team/kiln/releases/download/v{KILN}/{asset}",
+                 path, CHECKSUMS[path.name])
+
+
 def ensure_runtime(game):
     if (game / "kiln/.install.changing").exists():
         raise RuntimeError("Repair the interrupted Kiln installation first.")
@@ -70,7 +85,7 @@ def ensure_runtime(game):
         bundle = Path(tmp) / BUNDLE
         tool = Path(tmp) / CTL
         for path in (bundle, tool):
-            download(RUNTIME + path.name, path, CHECKSUMS[path.name])
+            download_runtime(path)
         tool.chmod(0o700)
         subprocess.run([str(tool), "bundle", "verify", str(bundle)], check=True)
         subprocess.run([str(tool), "bundle", "install", str(bundle), "--dir", str(game), "--real"], check=True)

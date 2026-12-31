@@ -11,7 +11,7 @@ def verify():
         tool = Path(temp) / ultra.CTL
         bundle = Path(temp) / ultra.BUNDLE
         for path in (tool, bundle):
-            ultra.download(ultra.RUNTIME + path.name, path, ultra.CHECKSUMS[path.name])
+            ultra.download_runtime(path)
         tool.chmod(0o700)
         subprocess.run([str(tool), 'bundle', 'verify', str(bundle)], check=True)
         print("Verified", ultra.BUNDLE, "using", tool.name)

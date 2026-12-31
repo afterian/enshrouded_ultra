@@ -103,6 +103,7 @@ def export(filename):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.editmode_toggle()
     bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.quads_convert_to_tris()
     bpy.ops.uv.smart_project(island_margin=.016)
     bpy.ops.object.editmode_toggle()
     bpy.ops.export_scene.gltf(filepath=str(out/'assets/src'/filename), export_format='GLB',
@@ -123,7 +124,8 @@ def icon(name, target_z, size):
         lamp.data.energy, lamp.data.size, lamp.data.color = watts, 3, color
         lamp.rotation_euler = (target-lamp.location).to_track_quat('-Z','Y').to_euler()
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 16
+    scene.cycles.use_denoising = False
+    scene.cycles.samples = 32
     scene.render.film_transparent = True
     scene.render.resolution_percentage = 100
     scene.render.resolution_x = scene.render.resolution_y = 256
