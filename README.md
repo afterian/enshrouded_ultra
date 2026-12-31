@@ -1,5 +1,7 @@
 # Enshrouded Ultra
 
+**Development branch** — The [Amber Press lab](docs/phase1.md), [results](docs/results.md) and [gameplay roadmap](docs/roadmap.md) cover the station candidate. The downloads below are for the separate installation preview. Keep them away from station test saves.
+
 One public Kiln mod for Windows and Steam Deck. This first preview tests installation and updates. It makes no gameplay changes.
 
 ## Install or update
