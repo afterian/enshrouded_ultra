@@ -17,3 +17,4 @@ __pycache__/
 /.lab/
 /tests/Proof/bin/
 /tests/Proof/obj/
+/.art-local/
