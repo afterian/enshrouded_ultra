@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "tool": "modelcook",
+  "out": "cooked",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "model",
+      "mode": "new",
+      "name": "amber_press",
+      "stem": "amber_press",
+      "guid": "97ea7f95-7214-4a38-b325-2d87afc3af63",
+      "gltf": "src/press.glb",
+      "lods": [
+        "src/press-far.glb"
+      ],
+      "pixelSizes": [
+        0,
+        0.05
+      ],
+      "materials": "gltf"
+    }
+  ]
+}

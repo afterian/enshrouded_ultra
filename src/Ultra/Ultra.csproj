@@ -1,0 +1,15 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.33.47">
+  <PropertyGroup>
+    <KilnModId>enshrouded-ultra</KilnModId>
+    <KilnModName>Enshrouded Ultra</KilnModName>
+    <Version>0.1.0</Version>
+    <Description>Settlement crafts and arcane production in Embervale</Description>
+    <KilnServices>Blocks;Saves;Players</KilnServices>
+    <KilnSide>both</KilnSide>
+    <KilnClients>mod</KilnClients>
+    <KilnGameIds>None</KilnGameIds>
+  </PropertyGroup>
+  <Target Name="RequireModel" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('assets/src/press.glb') Or !Exists('assets/src/press-far.glb') Or !Exists('icons/press.png') Or !Exists('icons/amber.png')" Text="Run the Blender export before building Ultra." />
+  </Target>
+</Project>

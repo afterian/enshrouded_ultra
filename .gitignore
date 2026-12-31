@@ -8,3 +8,10 @@ __pycache__/
 .env
 .vscode/
 .idea/
+/src/Ultra/bin/
+/src/Ultra/obj/
+/src/Ultra/assets/src/
+/src/Ultra/assets/cooked/
+/src/Ultra/icons/
+/art/UltraExportSeed.blend
+/.lab/

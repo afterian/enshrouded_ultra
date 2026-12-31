@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "stations": {
+    "amber-press": {
+      "name": "Amber Press",
+      "description": "Bind twigs with resin to make amber seals.",
+      "kind": "drying-rack",
+      "visual": {
+        "model": "97ea7f95-7214-4a38-b325-2d87afc3af63",
+        "icon": "icons/press.png"
+      },
+      "placement": {
+        "on": "floor",
+        "inBase": true
+      },
+      "processing": {
+        "slots": 8
+      },
+      "recipe": {
+        "station": "0x4da88f73",
+        "needs": {
+          "Material_T1_Wood_Logs": 6
+        }
+      }
+    }
+  },
+  "items": {
+    "amber-seal": {
+      "name": "Amber Seal",
+      "description": "A seal of pressed wood and resin for a settlement's first enchantments.",
+      "stack": 50,
+      "visual": {
+        "like": "Material_T1_Resin",
+        "icon": "icons/amber.png"
+      },
+      "recipe": {
+        "station": "amber-press",
+        "seconds": 12,
+        "needs": {
+          "Material_T1_Twigs": 2,
+          "Material_T1_Resin": 1
+        },
+        "makes": 1
+      }
+    }
+  }
+}
