@@ -1,0 +1,133 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from deploy import ultra
+from deploy.build import build, ROOT
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="Steam Test ")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.game = self.base / "SD card/steamapps/common/Enshrouded"
+        self.game.mkdir(parents=True)
+        (self.game / "enshrouded.exe").touch()
+        self.package = self.game / "kiln/mods" / ultra.PACKAGE
+        self.dist = self.base / "dist"
+        self.feed = self.dist.as_uri() + "/"
+        home = patch.object(ultra, "HOME", self.base)
+        home.start()
+        self.addCleanup(home.stop)
+
+    def test_external_drive(self):
+        root = self.base / "Steam"
+        (root / "steamapps").mkdir(parents=True)
+        (root / "steamapps/libraryfolders.vdf").write_text(
+            '"path" ' + json.dumps(str(self.base / "SD card"), ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(ultra.find_game(root), self.game)
+
+    def test_install_update_and_backup(self):
+        first = build(ROOT / "mod", self.dist, "1")
+        self.assertEqual(first, build(ROOT / "mod", self.dist, "1"))
+        ultra.update(self.game, self.feed)
+        original = self.package.read_bytes()
+        with ZipFile(self.package) as archive:
+            self.assertEqual(json.loads(archive.read("kiln.mod.json"))["version"], first["version"])
+            self.assertIsNone(archive.testzip())
+        with patch.object(ultra, "download", side_effect=AssertionError):
+            ultra.update(self.game, self.feed)
+        other = self.package.parent / "another.kiln"
+        other.write_bytes(b"other")
+        build(ROOT / "mod", self.dist, "2")
+        ultra.update(self.game, self.feed)
+        self.assertNotEqual(original, self.package.read_bytes())
+        self.assertEqual(original, Path(str(self.package) + ".bak").read_bytes())
+        self.assertEqual(other.read_bytes(), b"other")
+
+    def test_broken_update(self):
+        build(ROOT / "mod", self.dist, "1")
+        ultra.update(self.game, self.feed)
+        original = self.package.read_bytes()
+        build(ROOT / "mod", self.dist, "2")
+        asset = self.dist / ultra.PACKAGE
+        asset.write_bytes(b"x" * asset.stat().st_size)
+        with self.assertRaises(ValueError):
+            ultra.update(self.game, self.feed)
+        self.assertEqual(self.package.read_bytes(), original)
+
+    def test_steam_config(self):
+        path = self.base / "localconfig.vdf"
+        original = (b'// Keep me\r\n"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "Apps" {'
+                    b'"413150" { "LaunchOptions" "unchanged" } "1203620" { "Playtime" "20" } } } } } }')
+        path.write_bytes(original)
+        command = r'"C:\Path With Spaces\Ultra.exe" --launch %command%'
+        ultra.set_options(path, command)
+        updated = path.read_bytes()
+        self.assertIn(b'"LaunchOptions" "unchanged"', updated)
+        self.assertIn(b'--launch %command%', updated)
+        self.assertEqual(Path(str(path) + ".ultra.bak").read_bytes(), original)
+        self.assertEqual(ultra.patch_options(updated, command), updated)
+        with self.assertRaises(ValueError):
+            ultra.set_options(path, "something else")
+        self.assertEqual(updated, path.read_bytes())
+        with self.assertRaises(ValueError):
+            ultra.patch_options(original[:-1], command)
+
+    def test_offline_launch(self):
+        cmd = ["game path", "-flag", "two words"]
+        with patch.object(ultra, "steam_root", side_effect=OSError("offline")), \
+                patch.object(ultra, "WINDOWS", True), \
+                patch.object(ultra.subprocess, "call", return_value=42) as run:
+            self.assertEqual(ultra.launch(cmd), 42)
+            run.assert_called_once_with(cmd)
+        with patch.object(ultra, "steam_root", side_effect=OSError("offline")), \
+                patch.object(ultra, "WINDOWS", False), patch.dict(ultra.os.environ), \
+                patch.object(ultra.os, "execvp", side_effect=SystemExit) as run:
+            with self.assertRaises(SystemExit):
+                ultra.launch(cmd)
+            run.assert_called_once_with(cmd[0], cmd)
+            self.assertIn("dinput8=n,b", ultra.os.environ["WINEDLLOVERRIDES"])
+
+    def test_setup_from_download(self):
+        root = self.base / "Steam"
+        config = root / "userdata/1234/config/localconfig.vdf"
+        config.parent.mkdir(parents=True)
+        config.write_bytes(b'"UserLocalConfigStore" { "Software" { "Valve" { "Steam" {'
+                           b'"Apps" { "1203620" { } } } } } }')
+        (self.game / "kiln").mkdir()
+        (self.game / "kiln/kiln-core.dll").touch()
+        (self.game / "dinput8.dll").touch()
+        build(ROOT / "mod", self.dist, "9")
+        real_update = ultra.update
+        with patch.object(ultra, "steam_root", return_value=root), \
+                patch.object(ultra, "find_game", return_value=self.game), \
+                patch.object(ultra, "running", return_value=False), \
+                patch.object(ultra, "update", side_effect=lambda game: real_update(game, self.feed)):
+            ultra.install()
+            ultra.install()
+        self.assertTrue(self.package.is_file())
+        self.assertEqual((self.base / "ultra.py").read_bytes(), Path(ultra.__file__).read_bytes())
+        self.assertEqual(config.read_bytes().count(b"--launch %command%"), 1)
+
+    def test_bad_runtime_download(self):
+        with patch.object(ultra, "download", side_effect=ValueError("invalid checksum")), \
+                patch.object(ultra.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                ultra.ensure_runtime(self.game)
+            run.assert_not_called()
+        self.assertFalse((self.game / "dinput8.dll").exists())
+
+    def test_conflict(self):
+        (self.game / "dinput8.dll").write_bytes(b"other loader")
+        with self.assertRaises(RuntimeError):
+            ultra.ensure_runtime(self.game)
+        self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"other loader")
+
+
+if __name__ == "__main__":
+    unittest.main()

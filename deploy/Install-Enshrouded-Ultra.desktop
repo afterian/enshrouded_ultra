@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Enshrouded Ultra
+Comment=Install Kiln and enable Enshrouded Ultra updates on Steam
+Icon=system-software-install
+Terminal=true
+Exec=python3 -I -c "import tempfile,urllib.request,pathlib,subprocess,sys; tmp=tempfile.TemporaryDirectory(); script=pathlib.Path(tmp.name)/'ultra.py'; print('Downloading the Enshrouded Ultra installer...'); urllib.request.urlretrieve('https://github.com/afterian/enshrouded_ultra/releases/download/test-latest/ultra.py',script); sys.exit(subprocess.call([sys.executable,'-I',str(script)]))"

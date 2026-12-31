@@ -1,0 +1,12 @@
+{
+  "id": "enshrouded-ultra",
+  "name": "Enshrouded Ultra",
+  "authors": ["afterian"],
+  "url": "https://github.com/afterian/enshrouded_ultra",
+  "version": "0.1.0",
+  "apiVersion": "0.2",
+  "side": "both",
+  "clients": "none",
+  "gate": 1,
+  "description": "Installation preview. No gameplay changes yet."
+}
