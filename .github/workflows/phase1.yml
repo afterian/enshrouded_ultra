@@ -1,0 +1,54 @@
+name: Ultra station validation
+on:
+  push:
+    branches: [feature/phase1-amber-press]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-jsonschema
+          blender --background --factory-startup --python-exit-code 1 --python art/export.py
+          /usr/bin/python3 art/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: press-art
+          path: |
+            src/Ultra/assets/src/
+            src/Ultra/icons/
+          if-no-files-found: error
+  pack:
+    needs: assets
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: press-art
+          path: src/Ultra
+      - run: python -m unittest discover -s tests -v
+      - run: python deploy/phase1.py ${{ github.run_number }}0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: station-${{ matrix.os }}
+          path: build/phase1/
+          if-no-files-found: error
