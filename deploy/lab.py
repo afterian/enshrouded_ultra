@@ -7,8 +7,12 @@ import re
 import shutil
 import subprocess
 
-from phase1 import PROJECT, ROOT, exercise
-import ultra
+if __package__:
+    from .phase1 import PROJECT, ROOT, exercise
+    from . import ultra
+else:
+    from phase1 import PROJECT, ROOT, exercise
+    import ultra
 
 LAB = ROOT / '.lab'
 

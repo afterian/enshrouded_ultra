@@ -66,3 +66,15 @@ jobs:
           name: station-${{ matrix.os }}
           path: build/phase1/
           if-no-files-found: error
+  shared-package:
+    needs: pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: station-windows-latest
+          path: windows-build
+      - run: python3 deploy/phase1.py --verify-feed windows-build

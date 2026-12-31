@@ -8,7 +8,10 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-import ultra
+if __package__:
+    from . import ultra
+else:
+    import ultra
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / 'src/Ultra'
@@ -43,12 +46,16 @@ def build(number, destination):
     print(metadata)
 
 
-def exercise(number):
+def exercise(number, artifacts=None):
     with tempfile.TemporaryDirectory() as scratch:
         tmp = Path(scratch)
         a, b, game = tmp/'first', tmp/'second', tmp/'game'
-        build(number, a)
-        build(number + 1, b)
+        if artifacts is None:
+            build(number, a)
+            build(number + 1, b)
+        else:
+            a, b = artifacts/'first', artifacts/'second'
+            print('Checking shared package:', json.loads((b/'latest.json').read_bytes()))
         original_home = ultra.HOME
         try:
             ultra.HOME = tmp
@@ -67,9 +74,14 @@ def exercise(number):
             print("PASS two SDK builds, install, update, no-op and backup. No game was launched.")
         finally:
             ultra.HOME = original_home
+        if artifacts is not None:
+            return
         for src in (a, b):
             shutil.copytree(src, ROOT/'build/phase1'/src.name, dirs_exist_ok=True)
 
 
 if __name__ == '__main__':
-    exercise(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
+    if sys.argv[1:2] == ['--verify-feed']:
+        exercise(None, Path(sys.argv[2]).resolve())
+    else:
+        exercise(int(sys.argv[1]) if len(sys.argv) > 1 else 1)

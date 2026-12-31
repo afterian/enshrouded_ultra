@@ -28,3 +28,27 @@ class RuntimeChecks(unittest.TestCase):
             self.assertEqual(url, f'https://github.com/Kiln-Team/kiln/releases/download/v{ultra.KILN}/{ultra.BUNDLE}')
             self.assertEqual(path, target)
             self.assertEqual(digest, ultra.CHECKSUMS[ultra.BUNDLE])
+
+    def test_stage_copies_without_changing_steam(self):
+        from deploy import lab
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            steam = root/'steamapps'
+            client = steam/'common/Enshrouded'
+            client.mkdir(parents=True)
+            manifest = steam/'appmanifest_1203620.acf'
+            manifest.write_text('"buildid" "27410447" "StateFlags" "4"')
+            for name in ('enshrouded.exe', 'enshrouded.kfc'):
+                (client/name).write_bytes(b'fixture')
+            (client/'savegame').mkdir()
+            (client/'savegame/world').write_bytes(b'untouched')
+            with patch.object(lab, 'LAB', root/'lab'), patch.object(ultra, 'HOME', root), \
+                    patch.object(ultra, 'ensure_runtime') as install:
+                lab.stage(client)
+                install.assert_called_once_with(root/'lab/client', steam_build='27410447')
+                self.assertFalse((root/'lab/client/savegame').exists())
+                (root/'lab/client/enshrouded.exe').write_bytes(b'changed')
+                self.assertEqual((client/'enshrouded.exe').read_bytes(), b'fixture')
+                with self.assertRaises(FileExistsError):
+                    lab.stage(client)
+                self.assertEqual(install.call_count, 1)

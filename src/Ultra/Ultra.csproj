@@ -2,7 +2,9 @@
   <PropertyGroup>
     <KilnModId>enshrouded-ultra</KilnModId>
     <KilnModName>Enshrouded Ultra</KilnModName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <Authors>afterian</Authors>
+    <PackageProjectUrl>https://github.com/afterian/enshrouded_ultra</PackageProjectUrl>
     <Description>Settlement crafts and arcane production in Embervale</Description>
     <KilnServices>Blocks;Saves;Players</KilnServices>
     <KilnSide>both</KilnSide>
