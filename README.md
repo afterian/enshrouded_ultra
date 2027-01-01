@@ -4,7 +4,7 @@ One public Kiln mod for Windows and Steam Deck. This first preview tests install
 
 ## Install or update
 
-Release downloads become available after the first preview is published.
+If the first Windows installer reported HTTP 403, download the EXE again below. A failed first download needs no cleanup.
 
 | Platform | Download | Run |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Release downloads become available after the first preview is published.
 | Steam Deck | [Install-Enshrouded-Ultra.desktop](https://github.com/afterian/enshrouded_ultra/releases/download/test-latest/Install-Enshrouded-Ultra.desktop) | In Desktop Mode, open Downloads and run the file. If needed, mark it executable under Properties > Permissions. |
 
 1. Install Enshrouded in Steam, launch it once on the account you play with, then close the game and any other Steam games. Back up your worlds before using mods.
-2. Run the installer above as your normal user. It finds the game through Steam's library list, including SD cards. It uses an existing Kiln installation or downloads the [official runtime and kilnctl](https://frostdev.io/kiln/download) and verifies their pinned SHA-256 digests. Allow about 180 MB of downloads for a fresh install. Deck requires the standard SteamOS Python 3 and native Steam.
+2. Run the installer above as your normal user. It finds the game through Steam's library list, including SD cards. It uses an existing Kiln installation or downloads the [official runtime and kilnctl](https://github.com/Kiln-Team/kiln/releases/tag/v0.2.0-dev.33.47) from GitHub with frostdev.io as a fallback and verifies their pinned SHA-256 digests. Allow about 180 MB of downloads for a fresh install. Deck requires the standard SteamOS Python 3 and native Steam.
 3. Steam closes and restarts if running. Setup edits only Enshrouded in the most recently modified Steam account config and saves a localconfig.vdf.ultra.bak backup. It prints the launch line for manual setup when it finds custom launch options or cannot edit Steam. On shared machines check Properties > Launch Options in the intended account.
 4. Press **Play** in Steam. Check the Kiln menu (Insert) for **Enshrouded Ultra** and its version. Use Kiln's default drop-in mod loading. A launcher profile that disables drop-ins can hide this package.
 

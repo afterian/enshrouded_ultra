@@ -114,6 +114,38 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((self.base / "ultra.py").read_bytes(), Path(ultra.__file__).read_bytes())
         self.assertEqual(config.read_bytes().count(b"--launch %command%"), 1)
 
+    def test_runtime_403_retries_mirror_with_clean_destination(self):
+        from urllib.error import HTTPError
+
+        for name, asset in ((ultra.BUNDLE, f"kiln-runtime-{ultra.KILN}.zip"),
+                            ("kilnctl.exe", f"kilnctl-{ultra.KILN}-windows-x86_64.exe"),
+                            ("kilnctl", f"kilnctl-{ultra.KILN}-linux-x86_64")):
+            path = self.base / name
+            urls = []
+
+            def attempt(url, destination, checksum):
+                self.assertEqual(ultra.CHECKSUMS[name], checksum)
+                self.assertFalse(destination.exists())
+                urls.append(url)
+                if len(urls) == 1:
+                    destination.write_bytes(b"partial")
+                    raise HTTPError(url, 403, "Forbidden", None, None)
+                destination.write_bytes(b"complete")
+
+            with patch.object(ultra, "download", side_effect=attempt):
+                ultra.download_kiln(path)
+            self.assertEqual(urls, [ultra.KILN_RELEASE + asset, ultra.KILN_MIRROR + name])
+            self.assertEqual(path.read_bytes(), b"complete")
+
+    def test_both_sources_denied(self):
+        from urllib.error import HTTPError
+
+        with patch.object(ultra, "urlopen", side_effect=HTTPError("url", 403, "Forbidden", None, None)), \
+                patch.object(ultra.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, r"kiln-runtime-.*GitHub: .*403.*frostdev.io: .*403"):
+                ultra.ensure_runtime(self.game)
+            run.assert_not_called()
+
     def test_bad_runtime_download(self):
         with patch.object(ultra, "download", side_effect=ValueError("invalid checksum")), \
                 patch.object(ultra.subprocess, "run") as run:

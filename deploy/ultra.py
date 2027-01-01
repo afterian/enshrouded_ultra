@@ -9,7 +9,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
+from http.client import IncompleteRead
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 WINDOWS = sys.platform == "win32"
@@ -18,9 +20,15 @@ HOME = Path(os.environ["LOCALAPPDATA"]) / "EnshroudedUltra" if WINDOWS else Path
 FEED = "https://github.com/afterian/enshrouded_ultra/releases/download/test-latest/"
 PACKAGE = "enshrouded-ultra.kiln"
 KILN = "0.2.0-dev.33.47"
-RUNTIME = f"https://frostdev.io/kiln/downloads/{KILN}/runtime/"
+KILN_RELEASE = f"https://github.com/Kiln-Team/kiln/releases/download/v{KILN}/"
+KILN_MIRROR = f"https://frostdev.io/kiln/downloads/{KILN}/runtime/"
 BUNDLE = f"kiln-runtime-{KILN}.zip"
 CTL = "kilnctl.exe" if WINDOWS else "kilnctl"
+ASSETS = {
+    BUNDLE: BUNDLE,
+    "kilnctl.exe": f"kilnctl-{KILN}-windows-x86_64.exe",
+    "kilnctl": f"kilnctl-{KILN}-linux-x86_64",
+}
 CHECKSUMS = {
     "kilnctl.exe": "5303bbfd7f47c27aaf1c63eb5238b8e71dc78ea164b2fc518b29515afd5186ac",
     "kilnctl": "2483bfdf1f5fbcd388a871e108cafcd8e8d9e356bf046a78dcff88884e00b9bd",
@@ -42,7 +50,8 @@ def log(message):
 
 def download(url, path, expected, size=None):
     digest = hashlib.sha256()
-    with urlopen(url, timeout=25) as response, path.open("xb") as output:
+    request = Request(url, headers={"User-Agent": "EnshroudedUltra/1.0 (+https://github.com/afterian/enshrouded_ultra)"})
+    with urlopen(request, timeout=25) as response, path.open("xb") as output:
         while True:
             chunk = response.read(1024 * 1024)
             if not chunk:
@@ -53,6 +62,37 @@ def download(url, path, expected, size=None):
             digest.update(chunk)
     if (size and path.stat().st_size != size) or digest.hexdigest() != expected:
         raise ValueError("Download failed size or SHA-256 check")
+
+
+def download_kiln(path, *, github_only=False):
+    name = path.name
+    sources = [("GitHub", KILN_RELEASE + ASSETS[name])]
+    if not github_only:
+        sources.append(("frostdev.io", KILN_MIRROR + name))
+    errors = []
+    for source, url in sources:
+        log(f"Downloading {name} from {source}...")
+        try:
+            download(url, path, CHECKSUMS[name])
+            return
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            # A broken connection can leave an incomplete file in our private staging folder.
+            if isinstance(error, HTTPError):
+                error.close()
+            path.unlink(missing_ok=True)
+            errors.append(f"{source}: {error}")
+            log(f"{name} download failed on {source}: {error}")
+    raise RuntimeError(f"Cannot download {name} ({' / '.join(errors)})")
+
+
+def verified_runtime(directory, *, github_only=False):
+    bundle = directory / BUNDLE
+    tool = directory / CTL
+    for path in (bundle, tool):
+        download_kiln(path, github_only=github_only)
+    tool.chmod(0o700)
+    subprocess.run([str(tool), "bundle", "verify", str(bundle)], check=True)
+    return tool, bundle
 
 
 def ensure_runtime(game):
@@ -67,12 +107,7 @@ def ensure_runtime(game):
         raise RuntimeError("Another loader or partial Kiln install found. Resolve it with Kiln first.")
     log(f"Installing Kiln {KILN}. Downloading about 180 MB...")
     with tempfile.TemporaryDirectory(dir=HOME) as tmp:
-        bundle = Path(tmp) / BUNDLE
-        tool = Path(tmp) / CTL
-        for path in (bundle, tool):
-            download(RUNTIME + path.name, path, CHECKSUMS[path.name])
-        tool.chmod(0o700)
-        subprocess.run([str(tool), "bundle", "verify", str(bundle)], check=True)
+        tool, bundle = verified_runtime(Path(tmp))
         subprocess.run([str(tool), "bundle", "install", str(bundle), "--dir", str(game), "--real"], check=True)
         if not proxy.is_file() or not core.is_file():
             raise RuntimeError("Kiln install incomplete")
