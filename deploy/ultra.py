@@ -131,7 +131,7 @@ def update(game, feed=FEED):
                 h.update(block)
         if h.hexdigest() == digest:
             log(f"Ultra {version} is current.")
-            return
+            return False
     log(f"Downloading Ultra {version}...")
     mods.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=mods) as stage:
@@ -149,6 +149,35 @@ def update(game, feed=FEED):
             backup.replace(mods / (PACKAGE + ".bak"))
         asset.replace(target)
     log(f"Installed Ultra {version}.")
+    return True
+
+
+def prepare_assets(game, force=False):
+    """Cook final model exports on this player's installation before Play."""
+    package = game / "kiln/mods" / PACKAGE
+    if not package.is_file():
+        return
+    with ZipFile(package) as archive:
+        if not any(name.lower().endswith(".glb") for name in archive.namelist()):
+            return
+    tool = HOME / CTL
+    if not tool.is_file() or hashlib.sha256(tool.read_bytes()).hexdigest() != CHECKSUMS[CTL]:
+        HOME.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=HOME) as tmp:
+            downloaded = Path(tmp) / CTL
+            download_kiln(downloaded)
+            downloaded.chmod(0o700)
+            downloaded.replace(tool)
+    args = [str(tool), "cook", "--dir", str(game)]
+    if not force:
+        status = subprocess.run(args + ["--check"], check=False).returncode
+        if status == 0:
+            return
+        if status != 1:
+            raise RuntimeError("Kiln could not check model cooking. Check your active Kiln profile.")
+    log("Preparing Enshrouded Ultra models on this device...")
+    subprocess.run(args + ["--mod", "enshrouded-ultra", "--real"], check=True)
+    log("Ultra model cooking finished.")
 
 
 def steam_root():
@@ -283,7 +312,8 @@ def install():
     if running("enshrouded"):
         raise RuntimeError("Close Enshrouded first.")
     ensure_runtime(game)
-    update(game)
+    changed = update(game)
+    prepare_assets(game, force=changed)
     source = Path(sys.executable if FROZEN else __file__)
     launcher = HOME / ("Ultra.exe" if FROZEN else "ultra.py")
     if source.resolve() != launcher.resolve():
@@ -308,11 +338,21 @@ def install():
 
 
 def launch(command):
+    game = None
+    changed = False
     try:
+        game = find_game(steam_root())
         if not (HOME / "pause-updates").exists():
-            update(find_game(steam_root()))
+            changed = update(game)
     except Exception as error:
         log(f"Update skipped, keeping installed version: {error}")
+    if game is not None:
+        try:
+            prepare_assets(game, force=changed)
+        except Exception as error:
+            log(f"Cannot prepare Ultra assets; game not launched: {error}")
+            log("Run the updated installer with the game closed, then retry. Check update.log.")
+            return 1
     if not WINDOWS:
         existing = os.environ.get("WINEDLLOVERRIDES", "")
         os.environ["WINEDLLOVERRIDES"] = (existing + ";dinput8=n,b").lstrip(";")

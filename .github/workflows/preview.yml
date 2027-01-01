@@ -74,7 +74,12 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --draft \
               --title "Enshrouded Ultra preview" --notes "Installation preview. No gameplay changes. See README for setup."
           fi
-          gh release upload "$tag" dist/*.kiln dist/*.exe dist/*.desktop dist/ultra.py --clobber
-          gh release upload "$tag" dist/latest.json --clobber
-          gh release edit "$tag" --draft=false --prerelease --title "Enshrouded Ultra preview #$GITHUB_RUN_NUMBER" \
-            --notes "Installation preview from $GITHUB_SHA. No gameplay changes. See README for setup."
+          gh release upload "$tag" dist/*.exe dist/*.desktop dist/ultra.py --clobber
+          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx latest.json; then
+            gh release upload "$tag" dist/*.kiln --clobber
+            gh release upload "$tag" dist/latest.json --clobber
+            gh release edit "$tag" --draft=false --prerelease --title "Enshrouded Ultra installation preview" \
+              --notes "Installation preview from $GITHUB_SHA. No gameplay changes. See README for setup."
+          else
+            echo "Preserving existing reviewed runtime package and release metadata."
+          fi

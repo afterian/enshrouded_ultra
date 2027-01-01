@@ -93,6 +93,49 @@ class InstallerTests(unittest.TestCase):
             run.assert_called_once_with(cmd[0], cmd)
             self.assertIn("dinput8=n,b", ultra.os.environ["WINEDLLOVERRIDES"])
 
+    def test_asset_cook_on_update_and_check(self):
+        self.package.parent.mkdir(parents=True)
+        with ZipFile(self.package, "w") as archive:
+            archive.writestr("models/stormbraid.glb", b"fixture")
+        tool = self.base / ultra.CTL
+        tool.write_bytes(b"fixture tool")
+        import hashlib
+        digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+        from types import SimpleNamespace
+        args = [str(tool), "cook", "--dir", str(self.game)]
+        with patch.dict(ultra.CHECKSUMS, {ultra.CTL: digest}), \
+                patch.object(ultra.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
+            ultra.prepare_assets(self.game, force=True)
+            run.assert_called_once_with(args + ["--mod", "enshrouded-ultra", "--real"], check=True)
+            run.reset_mock()
+            ultra.prepare_assets(self.game)
+            run.assert_called_once_with(args + ["--check"], check=False)
+            run.reset_mock()
+            run.side_effect = [SimpleNamespace(returncode=1), SimpleNamespace(returncode=0)]
+            ultra.prepare_assets(self.game)
+            self.assertEqual(run.call_count, 2)
+            run.reset_mock()
+            run.side_effect = None
+            run.return_value = SimpleNamespace(returncode=2)
+            with self.assertRaises(RuntimeError):
+                ultra.prepare_assets(self.game)
+
+    def test_plain_package_does_not_cook(self):
+        build(ROOT / "mod", self.dist, "1")
+        ultra.update(self.game, self.feed)
+        with patch.object(ultra.subprocess, "run") as run:
+            ultra.prepare_assets(self.game, force=True)
+            run.assert_not_called()
+
+    def test_cook_failure_does_not_launch_game(self):
+        with patch.object(ultra, "steam_root", return_value=self.base), \
+                patch.object(ultra, "find_game", return_value=self.game), \
+                patch.object(ultra, "update", return_value=True), \
+                patch.object(ultra, "prepare_assets", side_effect=RuntimeError("cook failure")), \
+                patch.object(ultra.subprocess, "call") as launch:
+            self.assertEqual(ultra.launch(["game"]), 1)
+            launch.assert_not_called()
+
     def test_setup_from_download(self):
         root = self.base / "Steam"
         config = root / "userdata/1234/config/localconfig.vdf"
