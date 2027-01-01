@@ -93,32 +93,76 @@ class InstallerTests(unittest.TestCase):
             run.assert_called_once_with(cmd[0], cmd)
             self.assertIn("dinput8=n,b", ultra.os.environ["WINEDLLOVERRIDES"])
 
-    def test_asset_cook_on_update_and_check(self):
-        self.package.parent.mkdir(parents=True)
+    def model_fixture(self):
+        self.package.parent.mkdir(parents=True, exist_ok=True)
         with ZipFile(self.package, "w") as archive:
             archive.writestr("models/stormbraid.glb", b"fixture")
+            archive.writestr("kiln.mod.json", json.dumps({"id": ultra.PROFILE, "version": "0.1.0-preview.3"}))
         tool = self.base / ultra.CTL
         tool.write_bytes(b"fixture tool")
         import hashlib
         digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+        return tool, digest
+
+    def test_asset_cook_on_update_and_check(self):
+        tool, digest = self.model_fixture()
         from types import SimpleNamespace
         args = [str(tool), "cook", "--dir", str(self.game)]
         with patch.dict(ultra.CHECKSUMS, {ultra.CTL: digest}), \
+                patch.object(ultra, "managed_profile", return_value=True), \
                 patch.object(ultra.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
             ultra.prepare_assets(self.game, force=True)
-            run.assert_called_once_with(args + ["--mod", "enshrouded-ultra", "--real"], check=True)
-            run.reset_mock()
+            self.assertEqual([c.args[0] for c in run.call_args_list], [args + ["--check"], args + ["--mod", ultra.PROFILE, "--real"], args + ["--check"]])
+        with patch.dict(ultra.CHECKSUMS, {ultra.CTL: digest}), \
+                patch.object(ultra, "managed_profile", return_value=False), \
+                patch.object(ultra.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
             ultra.prepare_assets(self.game)
-            run.assert_called_once_with(args + ["--check"], check=False)
+            self.assertEqual(run.call_count, 1)
             run.reset_mock()
-            run.side_effect = [SimpleNamespace(returncode=1), SimpleNamespace(returncode=0)]
+            run.side_effect = [SimpleNamespace(returncode=1), SimpleNamespace(returncode=0), SimpleNamespace(returncode=0)]
             ultra.prepare_assets(self.game)
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 3)
             run.reset_mock()
             run.side_effect = None
             run.return_value = SimpleNamespace(returncode=2)
             with self.assertRaises(RuntimeError):
                 ultra.prepare_assets(self.game)
+
+    def test_registration_repairs_failed_install_of_current_package(self):
+        tool, digest = self.model_fixture()
+        from types import SimpleNamespace
+        meta = self.base / "kiln-data/profiles" / ultra.PROFILE / "meta.json"
+        active = self.game / "kiln/profile.json"
+        commands = []
+        def run(args, **kw):
+            self.assertEqual(kw["env"]["KILN_DATA_DIR"], str(self.base / "kiln-data"))
+            commands.append(args[1:])
+            if args[1:3] == ["profile", "create"]:
+                meta.parent.mkdir(parents=True)
+                meta.write_text("{}")
+            elif args[1:3] == ["client", "activate"]:
+                active.write_text(json.dumps({"id": ultra.PROFILE, "mods": {"kiln": [{"id": ultra.PROFILE, "version": "0.1.0-preview.3"}]}}))
+            elif args[1] == "cook":
+                self.assertTrue(active.exists(), "cook must follow profile activation")
+            return SimpleNamespace(returncode=0)
+        with patch.dict(ultra.CHECKSUMS, {ultra.CTL: digest}), patch.object(ultra.subprocess, "run", side_effect=run):
+            ultra.prepare_assets(self.game, force=False)
+            self.assertEqual([c[:2] for c in commands[:5]], [["library", "import"], ["profile", "create"], ["profile", "add"], ["profile", "enable"], ["client", "activate"]])
+            self.assertEqual(commands[-1][-1], "--check")
+            commands.clear()
+            ultra.prepare_assets(self.game)
+            self.assertEqual(len(commands), 1)
+            self.assertEqual(commands[0][-1], "--check")
+
+    def test_existing_unrelated_profile_is_not_replaced(self):
+        tool, digest = self.model_fixture()
+        active = self.game / "kiln/profile.json"
+        active.write_text('{"id":"other"}')
+        with patch.dict(ultra.CHECKSUMS, {ultra.CTL: digest}), patch.object(ultra.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "Another Kiln profile"):
+                ultra.prepare_assets(self.game)
+            run.assert_not_called()
+        self.assertEqual(json.loads(active.read_text())["id"], "other")
 
     def test_plain_package_does_not_cook(self):
         build(ROOT / "mod", self.dist, "1")

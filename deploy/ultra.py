@@ -19,6 +19,7 @@ FROZEN = getattr(sys, "frozen", False)
 HOME = Path(os.environ["LOCALAPPDATA"]) / "EnshroudedUltra" if WINDOWS else Path.home() / ".local/share/enshrouded-ultra"
 FEED = "https://github.com/afterian/enshrouded_ultra/releases/download/test-latest/"
 PACKAGE = "enshrouded-ultra.kiln"
+PROFILE = "enshrouded-ultra"
 KILN = "0.2.0-dev.33.47"
 KILN_RELEASE = f"https://github.com/Kiln-Team/kiln/releases/download/v{KILN}/"
 KILN_MIRROR = f"https://frostdev.io/kiln/downloads/{KILN}/runtime/"
@@ -152,14 +153,56 @@ def update(game, feed=FEED):
     return True
 
 
+def managed_profile(game, package, tool, env, version, force):
+    """Import and activate Ultra before calling the profile-only cook command.
+
+    Keep our library separate from the player's other launcher profiles. Never
+    silently replace an existing unrelated profile or hide other legacy mods.
+    """
+    meta = HOME / "kiln-data" / "profiles" / PROFILE / "meta.json"
+    active_file = game / "kiln/profile.json"
+    active = json.loads(active_file.read_text(encoding="utf-8")) if active_file.exists() else None
+    if active is not None and (active.get("id") != PROFILE or not meta.is_file()):
+        raise RuntimeError("Another Kiln profile is active. Switch it off with Kiln first; Ultra will not change it.")
+    if active is None:
+        for item in package.parent.iterdir():
+            if item == package or item.name == PACKAGE + ".bak":
+                continue
+            if item.suffix.lower() in (".kiln", ".zip") or (item / "kiln.mod.json").is_file():
+                raise RuntimeError("Other legacy Kiln mods are installed. Use Kiln's launcher to combine them with Ultra.")
+    selected = (active or {}).get("mods", {}).get("kiln", [])
+    if not force and any(mod.get("id") == PROFILE and mod.get("version") == version for mod in selected):
+        return False
+    def run(*args):
+        subprocess.run([str(tool), *args], check=True, env=env)
+    log("Registering Enshrouded Ultra in Kiln's mod library...")
+    run("library", "import", str(package))
+    if not meta.is_file():
+        run("profile", "create", "Enshrouded Ultra")
+    run("profile", "add", PROFILE, f"kiln:{PROFILE}@{version}")
+    run("profile", "enable", PROFILE, f"kiln:{PROFILE}")
+    run("client", "activate", PROFILE, "--dir", str(game), "--real")
+    activated = json.loads(active_file.read_text(encoding="utf-8"))
+    if activated.get("id") != PROFILE or not any(
+        mod.get("id") == PROFILE and mod.get("version") == version
+        for mod in activated.get("mods", {}).get("kiln", [])
+    ):
+        raise RuntimeError("Kiln did not activate the expected Ultra version.")
+    return True
+
+
 def prepare_assets(game, force=False):
-    """Cook final model exports on this player's installation before Play."""
+    """Activate the package and cook final exports on this player's device."""
     package = game / "kiln/mods" / PACKAGE
     if not package.is_file():
         return
     with ZipFile(package) as archive:
-        if not any(name.lower().endswith(".glb") for name in archive.namelist()):
-            return
+        has_models = any(name.lower().endswith(".glb") for name in archive.namelist())
+        version = json.loads(archive.read("kiln.mod.json"))["version"]
+    # Legacy installers never configured a profile. Once our managed profile
+    # exists, keep it updated even if a later package has no models.
+    if not has_models and not (HOME / "kiln-data" / "profiles" / PROFILE / "meta.json").is_file():
+        return
     tool = HOME / CTL
     if not tool.is_file() or hashlib.sha256(tool.read_bytes()).hexdigest() != CHECKSUMS[CTL]:
         HOME.mkdir(parents=True, exist_ok=True)
@@ -168,15 +211,19 @@ def prepare_assets(game, force=False):
             download_kiln(downloaded)
             downloaded.chmod(0o700)
             downloaded.replace(tool)
+    env = dict(os.environ, KILN_DATA_DIR=str(HOME / "kiln-data"))
+    activated = managed_profile(game, package, tool, env, version, force)
+    if not has_models:
+        return
     args = [str(tool), "cook", "--dir", str(game)]
-    if not force:
-        status = subprocess.run(args + ["--check"], check=False).returncode
-        if status == 0:
-            return
-        if status != 1:
-            raise RuntimeError("Kiln could not check model cooking. Check your active Kiln profile.")
+    status = subprocess.run(args + ["--check"], check=False, env=env).returncode
+    if status == 0 and not (activated or force):
+        return
+    if status not in (0, 1):
+        raise RuntimeError("Kiln could not check model cooking. Check your active Kiln profile.")
     log("Preparing Enshrouded Ultra models on this device...")
-    subprocess.run(args + ["--mod", "enshrouded-ultra", "--real"], check=True)
+    subprocess.run(args + ["--mod", PROFILE, "--real"], check=True, env=env)
+    subprocess.run(args + ["--check"], check=True, env=env)
     log("Ultra model cooking finished.")
 
 
